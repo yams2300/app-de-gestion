@@ -1,0 +1,59 @@
+name: Construire l'APK
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  apk:
+    name: APK de debogage
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Recuperer le code
+        uses: actions/checkout@v4
+
+      - name: Installer Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Preparer Gradle et son cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Verifier la plateforme Android 35
+        run: |
+          SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          MANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          if [ -x "$MANAGER" ]; then
+            yes | "$MANAGER" --licenses > /dev/null 2>&1 || true
+            "$MANAGER" "platforms;android-35" "build-tools;35.0.0" || true
+          fi
+
+      - name: Rendre gradlew executable
+        run: chmod +x ./gradlew
+
+      - name: Compiler
+        run: ./gradlew assembleDebug --stacktrace
+
+      - name: Publier l'APK
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mon-argent-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publier les rapports en cas d'echec
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapports-echec
+          path: |
+            app/build/reports/
+            build/reports/
+          if-no-files-found: ignore
+          retention-days: 7
